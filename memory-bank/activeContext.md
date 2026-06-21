@@ -22,13 +22,21 @@ This project is forked from `site-search-chatbot`. The following features are **
 - **Header marker injection**: Injecting `# ` markers into headings before `innerText` extraction did not improve answer quality. Reverted to pure `innerText`.
 - **Splitter overlap across hard separators**: `RecursiveCharacterTextSplitter` does not carry overlap across `\n\n` boundaries, which is acceptable — semantic purity at section boundaries outweighs forced overlap.
 
-## New Work Remaining
-1. **Multi-site crawler**: Replace the single-domain crawler with one targeting four hardcoded article URL patterns:
-   - `https://www.nngroup.com/articles/*`
-   - `https://www.smashingmagazine.com/YYYY/MM/*/`
-   - `https://css-tricks.com/*/`
-   - `https://web.dev/articles/*`
-2. **Publication date extraction**: During ingestion, extract each article's publication date from HTML metadata and store it in the `documents` table.
-3. **Recency-aware LLM prompting**: Update the system prompt to prefer recent articles, resolve contradictions in favor of the newer source, and include publication dates in citations.
-4. **Syntax highlighting**: Add a syntax highlighting library (e.g. `rehype-highlight` via `react-markdown`) for code blocks in AI responses.
-5. **Vercel deployment verification**: End-to-end verification of the ingestion and chat flow in production (including fixing the crawler stability issue).
+## New Work Remaining (in recommended order)
+
+**Step 1 — Multi-site crawler + publication date extraction**, broken into sub-tasks:
+
+1. **DB schema change**: Add `publication_date` column to the `documents` table. Must come first — the column needs to exist before any crawl can write to it.
+2. **Crawl and ingest NNGroup articles** (`https://www.nngroup.com/articles/*`): Entry point is the paginated article list (see `systemPatterns.md`). Includes implementing publication date extraction for NNGroup's HTML structure.
+3. **Crawl and ingest Smashing Magazine articles** (`https://www.smashingmagazine.com/YYYY/MM/*/`): Same approach, different pagination URL format and date markup.
+4. **Crawl and ingest CSS-Tricks articles** (`https://css-tricks.com/*/`): Same approach.
+5. **Crawl and ingest web.dev articles** (`https://web.dev/articles/*`): Trickiest of the four — the `/discover` entry point mixes article and non-article links, so URL pattern matching must filter aggressively. Do last to benefit from patterns established in sub-tasks 2–4.
+6. **Fix the Vercel crawler stability bug** (crashes after first page): Do last within this step — doesn't block local development or testing of sub-tasks 1–5, and the fix will be cleaner once the multi-site crawler architecture is settled.
+
+**Step 2 — Recency-aware LLM prompting** (depends on Step 1: publication dates must exist in the DB first)
+- Update the system prompt to prefer recent articles, resolve contradictions in favor of the newer source, and include publication dates in citations
+
+**Step 3 — Syntax highlighting** (independent UI change; no backend dependency)
+- Add a syntax highlighting library (e.g. `rehype-highlight` via `react-markdown`) for code blocks in AI responses
+
+**Step 4 — Vercel deployment verification** (final end-to-end production smoke test once all features are in place)
