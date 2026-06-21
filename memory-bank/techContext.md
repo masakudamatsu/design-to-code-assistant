@@ -7,6 +7,7 @@
 - **AI/LLM Orchestration:** LangChain.js (for text splitting)
 - **Frontend AI Integration:** Vercel AI SDK
 - **Markdown Rendering:** `react-markdown` with `remark-gfm`
+- **Syntax Highlighting:** A syntax highlighting library for code blocks in AI responses (e.g. `rehype-highlight` via `react-markdown`, or `react-syntax-highlighter`) — to be selected during implementation
 - **Typography Styling:** `@tailwindcss/typography`
 
 ## Services & Platforms
@@ -18,7 +19,7 @@
 
 ## Database Schema
 - **SQL Scripts:** Custom SQL, such as function definitions, is stored in the `supabase/` directory. These scripts should be applied manually via the Supabase SQL Editor to keep the live database schema in sync with the repository.
-- **Table Structure:** The `documents` table uses a flat schema where metadata fields (url, title, description, etc.) are stored as individual columns, rather than in a single JSONB column.
+- **Table Structure:** The `documents` table uses a flat schema where metadata fields (url, title, description, publication_date, etc.) are stored as individual columns, rather than in a single JSONB column. `publication_date` stores each article's original publication date and is passed to the LLM for recency-based source selection.
 
 ## Development & Testing
 - **E2E & Visual Regression Testing:** Playwright

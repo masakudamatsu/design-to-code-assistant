@@ -10,7 +10,7 @@
 - A fully functional, end-to-end streaming chat feature:
     - A backend API route at `/api/chat` that handles requests.
     - Integration with the Vercel AI SDK (`useChat`, `streamText`) for state management and streaming.
-    - Connection to an open-source LLM (`gpt-oss-20b`) hosted on Together.ai.
+    - Connection to an open-source LLM (`gpt-oss-20b`) hosted on Hugging Face (OpenAI-compatible endpoint).
     - Frontend components capable of rendering streamed Markdown responses, including tables, thanks to `react-markdown` and `@tailwindcss/typography`.
 - A complete, multi-stage loading indicator (`Stop Generating` button, typing indicator, and blinking cursor) to provide user feedback during response generation.
 - A robust web crawler implementation (`src/lib/crawler.ts`) that can:
@@ -61,13 +61,11 @@
     - Enhanced the date display to include localized hours and minutes with hydration safety.
 
 ## What's Left to Build
-- **Vercel Deployment**: Final verification of the end-to-end ingestion flow in production.
-
-## Deferred Tasks
-### Web crawler
-- **`robots.txt` Compliance**: Respecting crawler exclusion rules.
-- **Polite Rate-Limiting**: Adding delays between requests.
-- **Header-based Content-Type Verification**: A safety net for non-HTML dynamic URLs.
+1. **Multi-site crawler**: Replace the single-domain crawler with one targeting the four hardcoded article URL patterns (NNGroup, Smashing Magazine, CSS-Tricks, web.dev).
+2. **Publication date extraction**: Extract each article's publication date during ingestion and store it in the `documents` table.
+3. **Recency-aware LLM prompting**: Update the system prompt to prefer recent articles, resolve contradictions by recency, and include publication dates in citations.
+4. **Syntax highlighting**: Add a syntax highlighting library for code blocks in AI responses.
+5. **Vercel deployment verification**: End-to-end verification in production, including fixing the inherited Vercel crawler stability issue.
 
 ## Known Issues (in the order of importance)
 - **Vercel Crawler Stability**: The browser-based crawler crashes on Vercel after processing the first page ("Target page, context or browser has been closed"). This likely stems from serverless resource limits (memory) or environment-specific Chromium instability during multi-page navigations.
