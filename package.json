@@ -1,6 +1,6 @@
 {
-  "name": "site-search-chatbot",
-  "version": "2.0.0",
+  "name": "design-to-code-assistant",
+  "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
