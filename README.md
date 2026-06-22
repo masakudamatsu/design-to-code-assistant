@@ -1,22 +1,23 @@
-# Site Search Chatbot
+# Design-to-Code Assistant
 
-A powerful, open-source RAG (Retrieval-Augmented Generation) chatbot designed to provide a "NotebookLM-like" search experience for any specific website. Unlike generic search bars, it understands natural language queries and provides conversational answers with direct citations to the source pages.
+A research assistant for UX designers and front-end developers. Ask natural-language questions about design and web development best practices, and get synthesized, cited answers drawn from four authoritative publications.
 
-## 🚀 Features
+## Sources
 
-- **Conversational Search**:
-    - Ask questions in full sentences and get natural language responses.
-- **Accurate Citations**:
-    - Every answer includes links back to the source webpages (opening in new tabs).
-- **Smart Automated Ingestion**:
-    - The system includes an automated ingestion system that crawls the target website daily to keep the search index up-to-date. It skips unchanged pages using `Last-Modified` headers and content checksums to minimize costs and maximize efficiency.
+- [Nielsen Norman Group](https://www.nngroup.com/)
+- [Smashing Magazine](https://www.smashingmagazine.com/)
+- [CSS-Tricks](https://css-tricks.com/)
+- [web.dev](https://web.dev/)
+
+## Features
+
+- **Conversational Search**: Ask questions in full sentences and get natural language responses.
+- **Cited Answers**: Every answer includes links back to the source articles (opening in new tabs) with the date of publication clearly mentioned.
+- **Recency-Aware Responses**: When sources conflict, the assistant prefers more recent articles.
+- **Smart Automated Ingestion**: Daily crawl keeps the index up-to-date. Skips unchanged pages using `Last-Modified` headers and SHA-256 content checksums to minimize costs.
     - **Note**: Subject to memory constraints on serverless platforms; see [Known Issues](#production-deployment-with-vercel).
-- **JavaScript Support**:
-    - Uses Playwright to crawl dynamic, JavaScript-rendered content.
-- **Open-Source LLMs**:
-    - Powered by Hugging Face's open-source model library.
-- **Privacy First**:
-    - Configured with `noindex` metadata to keep your test deployments private.
+- **JavaScript Support**: Uses Playwright to crawl dynamic, JavaScript-rendered article pages.
+- **Open-Source LLMs**: Powered by Hugging Face's open-source model library.
 
 ## 🛠️ Tech Stack
 
@@ -31,8 +32,8 @@ A powerful, open-source RAG (Retrieval-Augmented Generation) chatbot designed to
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/your-username/site-search-chatbot.git
-cd site-search-chatbot
+git clone https://github.com/masakudamatsu/design-to-code-assistant.git
+cd design-to-code-assistant
 ```
 
 ### 2. Install dependencies
@@ -109,8 +110,8 @@ TRUNCATE TABLE crawled_pages;
 If you need to switch to a different embedding model, you must ensure it meets the application's technical requirements:
 
 #### ⚠️ Critical Requirements
-- **Vector Dimensions**: The model must match the dimension defined in your Supabase schema (currently **1024**). If the model uses a different dimension (e.g., 1024 or 1536), you must update the database schema and vector search functions (see below).
-- **Context Window & Chunk Size**: The model's context window must be large enough to handle the configured `chunkSize` plus metadata overhead. 
+- **Vector Dimensions**: The model must match the dimension defined in your Supabase schema (currently **1024**). If the model uses a different dimension, you must update the database schema and vector search functions (see below).
+- **Context Window & Chunk Size**: The model's context window must be large enough to handle the configured `chunkSize` plus metadata overhead.
     - The current `chunkSize` is **2000 characters** (optimized for `BAAI/bge-m3`'s 8192 token limit).
     - If switching to a model with a smaller context window (like 512 tokens), you **must** reduce the `chunkSize` in `src/lib/ingestion.ts` to avoid errors.
 
@@ -128,26 +129,15 @@ If you need to switch to a different embedding model, you must ensure it meets t
 
 ## Production Deployment with Vercel
 
-> **⚠️ Known Issue (Vercel Stability)**: 
-> The crawler may occasionally crash on Vercel (Error: "Target page, context or browser has been closed") due to memory constraints on the serverless function. This is a known limitation when running Chromium on the Vercel Hobby tier. Please refer to [Issue #11](https://github.com/masakudamatsu/site-search-chatbot/issues/11) for the latest status.
- 
+> **⚠️ Known Issue (Vercel Stability)**:
+> The crawler may occasionally crash on Vercel (Error: "Target page, context or browser has been closed") due to memory constraints on the serverless function. This is a known limitation when running Chromium on the Vercel Hobby tier.
+
 1. **Deploy to Vercel**: Connect your GitHub repository to Vercel.
 2. **Configure Environment Variables**: Add all variables from your `.env.local` to the Vercel project settings.
-3. **First Deployment & Initial Ingestion**: 
+3. **First Deployment & Initial Ingestion**:
    Since the production database starts empty, you must trigger the first crawl manually:
    - Go to the **Settings > Cron Jobs** tab in your Vercel project dashboard.
    - Locate the `/api/ingest` job and click the **"Run"** button.
-
-## 🤝 Contributing
-
-Contributions are welcome! If you'd like to improve the chatbot:
-
-1. **Fork the repository**.
-2. **Create a feature branch**: `git checkout -b feature/amazing-feature`.
-3. **Commit your changes**: Follow [Conventional Commits](https://www.conventionalcommits.org/).
-4. **Run tests**: `npm run test:regression`.
-5. **Push to the branch**: `git push origin feature/amazing-feature`.
-6. **Open a Pull Request**.
 
 ## 📄 License
 
