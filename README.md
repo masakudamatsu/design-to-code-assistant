@@ -88,11 +88,12 @@ where `CRON_SECRET` is replaced with the value specified in `.env.local`.
 
 ## 🏗️ Development Workflow
 
-This project is optimized for AI-augmented development using [Cline](https://cline.bot/) (or similar AI agents).
+This project is optimized for AI-augmented development using [Claude Code](https://claude.ai/code).
 
 ### Memory Bank & AI Rules
-- **`.clinerules/`**: Contains project-specific rules that guide the AI's behavior, ensuring consistent coding standards and TDD workflows.
-- **`memory-bank/`**: Maintains the project's state, context, and architectural decisions. AI agents use these files to "remember" the project across sessions.
+- **`CLAUDE.md`**: Contains project-specific rules for Claude Code, covering coding standards, TDD workflow, and memory bank conventions.
+- **`memory-bank/`**: Maintains the project's state, context, and architectural decisions. Claude uses these files to recover context across sessions.
+- **`.claude/skills/`**: Reusable skill definitions (e.g. the `tdd` skill) invoked by Claude Code on demand.
 
 ### Running Tests
 The project follows a strict Test-Driven Development (TDD) approach.
