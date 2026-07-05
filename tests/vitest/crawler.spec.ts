@@ -275,6 +275,149 @@ describe("crawlPage (Vitest)", () => {
       expect(result?.content).toBeNull();
       expect(mocks.evaluate).not.toHaveBeenCalled();
     });
+
+    test("should scrape content if predicate function returns true (function-based targetSubdirectory)", async () => {
+      const mockUrl = "http://example.com/articles/how-to-scrape";
+      const isArticleUrl = (url: string) => url.includes("/articles/");
+
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => mockUrl,
+        headers: () => ({}),
+      });
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        mockUrl,
+        undefined,
+        undefined,
+        isArticleUrl,
+      );
+
+      expect(result).not.toBeNull();
+      expect(result?.content).not.toBeNull();
+      expect(mocks.evaluate).toHaveBeenCalled();
+    });
+
+    test("should skip scraping content if predicate function returns false (function-based targetSubdirectory)", async () => {
+      const mockUrl = "http://example.com/courses/page";
+      const isArticleUrl = (url: string) => url.includes("/articles/");
+
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => mockUrl,
+        headers: () => ({}),
+      });
+      mocks.title.mockResolvedValue("Page Title");
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        mockUrl,
+        undefined,
+        undefined,
+        isArticleUrl,
+      );
+
+      expect(result).not.toBeNull();
+      expect(result?.content).toBeNull();
+      expect(mocks.evaluate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("extractPublicationDate hook", () => {
+    const mockUrl = "http://example.com/articles/how-to-scrape";
+    const targetSubdirectory = "http://example.com/articles/";
+
+    test("should call extractPublicationDate and attach the result when content is eligible", async () => {
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => mockUrl,
+        headers: () => ({}),
+      });
+      const extractPublicationDate = vi.fn().mockResolvedValue("2024-01-30");
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        mockUrl,
+        undefined,
+        undefined,
+        targetSubdirectory,
+        extractPublicationDate,
+      );
+
+      expect(extractPublicationDate).toHaveBeenCalledWith(mocks.page);
+      expect(result?.publicationDate).toBe("2024-01-30");
+    });
+
+    test("should NOT call extractPublicationDate when content is outside targetSubdirectory", async () => {
+      const outsideUrl = "http://example.com/courses/page";
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => outsideUrl,
+        headers: () => ({}),
+      });
+      mocks.title.mockResolvedValue("Page Title");
+      const extractPublicationDate = vi.fn().mockResolvedValue("2024-01-30");
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        outsideUrl,
+        undefined,
+        undefined,
+        targetSubdirectory,
+        extractPublicationDate,
+      );
+
+      expect(extractPublicationDate).not.toHaveBeenCalled();
+      expect(result?.publicationDate).toBeUndefined();
+    });
+
+    test("should leave publicationDate undefined when the hook is omitted", async () => {
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => mockUrl,
+        headers: () => ({}),
+      });
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        mockUrl,
+        undefined,
+        undefined,
+        targetSubdirectory,
+      );
+
+      expect(result?.publicationDate).toBeUndefined();
+    });
+
+    test("should leave publicationDate undefined (not crash) when the hook rejects", async () => {
+      mocks.goto.mockResolvedValue({
+        ok: () => true,
+        status: () => 200,
+        url: () => mockUrl,
+        headers: () => ({}),
+      });
+      const extractPublicationDate = vi
+        .fn()
+        .mockRejectedValue(new Error("boom"));
+
+      const result = await crawlPage(
+        mocks.browser as any,
+        mockUrl,
+        undefined,
+        undefined,
+        targetSubdirectory,
+        extractPublicationDate,
+      );
+
+      expect(result).not.toBeNull();
+      expect(result?.publicationDate).toBeUndefined();
+    });
   });
 
   describe("extractLinks (Vitest)", () => {
