@@ -1,3 +1,17 @@
+import { Page } from "@playwright/test";
+
+export async function extractNNGroupPublicationDate(
+  page: Page,
+): Promise<string | undefined> {
+  const raw = await page.evaluate(() => {
+    const el = document.querySelector("#gaDataPubDate");
+    return el?.textContent?.trim() || null;
+  });
+
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
+  return raw;
+}
+
 export function isNNGroupArticleUrl(url: string): boolean {
   let parsed: URL;
   try {
