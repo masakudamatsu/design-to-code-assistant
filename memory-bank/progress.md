@@ -59,10 +59,11 @@
     - Optimized chunking strategy (300 chars) for the 512-token limit of the multilingual-e5 model.
     - Implemented "Last crawled" date display on the frontend, backed by a new `crawl_status` database table.
     - Enhanced the date display to include localized hours and minutes with hydration safety.
+- **`publication_date` DB schema (2026-07-05)**: Added a nullable `publication_date date` column to the `documents` table (`supabase/documents.sql`) and to the `match_documents` RPC's return signature/select list (`supabase/match_documents.sql`). Schema-only — no ingestion or query code populates/reads it yet (see "What's Left to Build" below).
 
 ## What's Left to Build
 1. **Multi-site crawler**: Replace the single-domain crawler with one targeting the four hardcoded article URL patterns (NNGroup, Smashing Magazine, CSS-Tricks, web.dev).
-2. **Publication date extraction**: Extract each article's publication date during ingestion and store it in the `documents` table.
+2. **Publication date extraction**: Extract each article's publication date during ingestion and store it in the `documents` table. — The `documents` table and `match_documents` RPC now have a `publication_date` column/field (done 2026-07-05; see `activeContext.md`), but no code path populates or reads it yet — `PageData`/`ProcessedChunk`/`EmbeddingData` types, `storeEmbeddings`, and `getRelevantContext` (`src/lib/ai.ts`) still need to be wired up per-site.
 3. **Recency-aware LLM prompting**: Update the system prompt to prefer recent articles, resolve contradictions by recency, and include publication dates in citations.
 4. **Syntax highlighting**: Add a syntax highlighting library for code blocks in AI responses.
 5. **Vercel deployment verification**: End-to-end verification in production, including fixing the inherited Vercel crawler stability issue.

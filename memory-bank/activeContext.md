@@ -26,7 +26,7 @@ This project is forked from `site-search-chatbot`. The following features are **
 
 **Step 1 — Multi-site crawler + publication date extraction**, broken into sub-tasks:
 
-1. **DB schema change**: Add `publication_date` column to the `documents` table. Must come first — the column needs to exist before any crawl can write to it.
+1. **DB schema change**: Add `publication_date` column to the `documents` table. Must come first — the column needs to exist before any crawl can write to it. — ✅ **Done (2026-07-05)**: Added `publication_date date` (nullable) to `documents` in `supabase/documents.sql`, and to the `match_documents` RPC's return table/select list in `supabase/match_documents.sql`. Verified via new integration test `tests/vitest/documents-schema.spec.ts` (inserts a row with `publication_date` directly via the Supabase client and confirms `match_documents` returns it). Scope was deliberately narrow: extraction/population logic (threading `publication_date` through `PageData` → `ProcessedChunk`/`EmbeddingData` → `storeEmbeddings` in `src/lib/ingestion.ts`, and surfacing it in `src/lib/ai.ts`'s `getRelevantContext`) is still unimplemented and belongs to sub-task 2 below.
 2. **Crawl and ingest NNGroup articles** (`https://www.nngroup.com/articles/*`): Entry point is the paginated article list (see `systemPatterns.md`). Includes implementing publication date extraction for NNGroup's HTML structure.
 3. **Crawl and ingest Smashing Magazine articles** (`https://www.smashingmagazine.com/YYYY/MM/*/`): Same approach, different pagination URL format and date markup.
 4. **Crawl and ingest CSS-Tricks articles** (`https://css-tricks.com/*/`): Same approach.
