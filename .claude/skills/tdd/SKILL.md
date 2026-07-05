@@ -18,6 +18,7 @@ Write a test that describes the desired behaviour (or reproduces the bug) from t
 
 **Step 2: Confirm the test fails.**
 
+- If the test imports a function, class, or module that doesn't exist yet, first add a minimal stub for it (correct signature, trivial placeholder body — e.g. return a default value) so the import resolves. This ensures the test fails on the assertion itself, not on a module-resolution error, so you know the test is actually checking the right thing.
 - Run the test and confirm it **fails**. If it passes without any implementation change, the test does not capture the problem — fix the test before proceeding.
 - **STOP. Show the full failing test output to the user. Do not write any implementation code until the user says to proceed.**
 
