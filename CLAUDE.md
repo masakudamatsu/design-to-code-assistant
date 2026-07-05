@@ -68,6 +68,11 @@ Use dynamic assertions instead of hardcoded values:
 - Correct: `expect(result.content).toBe(inputData.content);`
 - Incorrect: `expect(result.content).toBe('Hello world');`
 
+## Git Commits
+
+- Every commit message must have both a header (what changed) and a body (why it changed) — enforce this by default, without waiting to be asked each time.
+- Never run `git commit` unless explicitly asked to commit (e.g. "commit this," "create a commit"). If asked to "suggest" or "draft" a commit message, only propose the text — the user runs the commit themselves.
+
 ## UI Conventions
 
 ### Keyboard Accessibility
