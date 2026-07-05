@@ -9,6 +9,7 @@ export interface ProcessedChunk {
     title: string;
     description: string;
     lastModified?: string;
+    publicationDate?: string;
     chunkIndex: number;
   };
 }
@@ -38,6 +39,7 @@ export async function processPage(data: PageData): Promise<ProcessedChunk[]> {
         title: data.title,
         description: data.description,
         lastModified: data.lastModified,
+        publicationDate: data.publicationDate,
       },
     ],
   );
@@ -168,6 +170,7 @@ export async function storeEmbeddings(
     title: item.metadata.title,
     description: item.metadata.description,
     last_modified: item.metadata.lastModified,
+    publication_date: item.metadata.publicationDate,
     chunk_index: item.metadata.chunkIndex,
   }));
 

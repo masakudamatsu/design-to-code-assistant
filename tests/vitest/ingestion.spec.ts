@@ -295,3 +295,46 @@ describe("Smart Ingestion Logic", () => {
     expect(upsertArgs.last_crawled_at).toBeDefined();
   });
 });
+
+describe("Publication Date Threading", () => {
+  test("processPage includes publicationDate in chunk metadata when present", async () => {
+    const pageWithDate: PageData = {
+      ...samplePage,
+      publicationDate: "2024-01-30",
+    };
+
+    const chunks = await processPage(pageWithDate);
+
+    expect(chunks[0].metadata.publicationDate).toBe(
+      pageWithDate.publicationDate,
+    );
+  });
+
+  test("storeEmbeddings includes publication_date in the inserted row", async () => {
+    const { client, insertMock } = createMockSupabaseClient();
+    const dataWithDate: EmbeddingData[] = [
+      {
+        ...sampleEmbeddingData[0],
+        metadata: {
+          ...sampleEmbeddingData[0].metadata,
+          publicationDate: "2024-01-30",
+        },
+      },
+    ];
+
+    await storeEmbeddings(dataWithDate, client);
+
+    const insertedData = insertMock.mock.calls[0][0];
+    expect(insertedData[0].publication_date).toBe("2024-01-30");
+  });
+
+  test("storeEmbeddings writes publication_date explicitly (as undefined/null) rather than omitting it when absent", async () => {
+    const { client, insertMock } = createMockSupabaseClient();
+
+    await storeEmbeddings(sampleEmbeddingData, client);
+
+    const insertedData = insertMock.mock.calls[0][0];
+    expect(insertedData[0]).toHaveProperty("publication_date");
+    expect(insertedData[0].publication_date).toBeUndefined();
+  });
+});
