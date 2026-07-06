@@ -1,4 +1,5 @@
 import { Page } from "@playwright/test";
+import { SiteConfig } from "./types";
 
 export async function extractNNGroupPublicationDate(
   page: Page,
@@ -25,3 +26,14 @@ export function isNNGroupArticleUrl(url: string): boolean {
   const segments = parsed.pathname.split("/").filter(Boolean);
   return segments.length === 2 && segments[0] === "articles";
 }
+
+export const nngroupSiteConfig: SiteConfig = {
+  name: "nngroup",
+  entryUrl: "https://www.nngroup.com/articles/?asset=articles#articles",
+  isArticleUrl: isNNGroupArticleUrl,
+  // Broader than isArticleUrl so pagination links (e.g. ?page=2) stay
+  // discoverable even though they aren't articles themselves.
+  linkScope: "https://www.nngroup.com/articles/",
+  removeQueryParams: false,
+  extractPublicationDate: extractNNGroupPublicationDate,
+};

@@ -2,6 +2,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { GET } from "@/app/api/ingest/route";
 import { NextRequest } from "next/server";
 import { crawlWebsite } from "@/lib/crawler";
+import { nngroupSiteConfig } from "@/lib/sites/nngroup";
 
 // Mock dependencies
 vi.mock("@/lib/crawler", () => ({
@@ -57,27 +58,8 @@ describe("Ingest API (GET)", () => {
     expect(res.status).toBe(401);
   });
 
-  test("should return 500 if NEXT_PUBLIC_TARGET_URL is missing", async () => {
+  test("should trigger crawling with nngroupSiteConfig when authorized", async () => {
     process.env.CRON_SECRET = "secret123";
-    delete process.env.NEXT_PUBLIC_TARGET_URL;
-
-    const req = new NextRequest("http://localhost/api/ingest", {
-      headers: { Authorization: "Bearer secret123" },
-    });
-
-    // @ts-ignore
-    const res = await GET(req);
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toContain("Missing NEXT_PUBLIC_TARGET_URL");
-  });
-
-  test("should trigger crawling if authorized and configured", async () => {
-    process.env.CRON_SECRET = "secret123";
-    process.env.NEXT_PUBLIC_TARGET_URL = "http://example.com";
-    // Set deterministic values for optional env vars
-    process.env.NEXT_PUBLIC_TARGET_URL_SUBDIRECTORY = "/target/";
-    process.env.REMOVE_QUERY_PARAMS = "true";
     process.env.CRAWL_LIMIT = "100";
 
     // Mock crawlWebsite to return a Set
@@ -92,11 +74,15 @@ describe("Ingest API (GET)", () => {
     expect(res.status).toBe(200);
 
     expect(crawlWebsite).toHaveBeenCalledWith(
-      "http://example.com",
+      nngroupSiteConfig.entryUrl,
       100,
       expect.any(Function),
-      "/target/",
-      true,
+      nngroupSiteConfig.isArticleUrl,
+      nngroupSiteConfig.removeQueryParams,
+      {
+        extractPublicationDate: nngroupSiteConfig.extractPublicationDate,
+        linkScope: nngroupSiteConfig.linkScope,
+      },
     );
   });
 });
