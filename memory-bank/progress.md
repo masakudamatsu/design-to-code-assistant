@@ -37,7 +37,7 @@
     - Connects the web crawler to the Supabase/AI pipeline.
     - Supports `GET` requests for Vercel Cron Jobs.
     - Requires `Authorization: Bearer <CRON_SECRET>`.
-    - Configurable via `TARGET_URL` and `CRAWL_LIMIT` environment variables.
+    - `GET` (cron-triggered) crawls NNGroup via the fixed `nngroupSiteConfig` (`src/lib/sites/nngroup.ts`); `POST` remains generic and env-var-driven (`NEXT_PUBLIC_TARGET_URL_SUBDIRECTORY`, `REMOVE_QUERY_PARAMS`), used by `tests/e2e/ingest.spec.ts`. Both configurable via `CRAWL_LIMIT`.
 - Scheduled daily ingestion configured via `vercel.json`.
 - Standardized test scripts in `package.json` (`test:vitest`, `test:playwright`, `test:regression`).
 - Comprehensive documentation in `README.md` for local testing, Supabase initialization, and production deployment.
@@ -60,11 +60,16 @@
     - Implemented "Last crawled" date display on the frontend, backed by a new `crawl_status` database table.
     - Enhanced the date display to include localized hours and minutes with hydration safety.
 - **`publication_date` DB schema (2026-07-05)**: Added a nullable `publication_date date` column to the `documents` table (`supabase/documents.sql`) and to the `match_documents` RPC's return signature/select list (`supabase/match_documents.sql`). Schema-only — no ingestion or query code populates/reads it yet (see "What's Left to Build" below).
-- **NNGroup-specific crawling, in progress (2026-07-05)**: Full plan and step-by-step status tracked in `plans/design-to-code-assistant/crawl-nngroup-articles.md`. Done so far (3 of 5 planned subtasks): `isNNGroupArticleUrl` and `extractNNGroupPublicationDate` (`src/lib/sites/nngroup.ts`) implement NNGroup-specific URL matching and publication-date extraction; `crawlPage`/`crawlWebsite` (`src/lib/crawler.ts`) were generalized to accept a per-site `ArticleUrlMatcher` (string prefix or predicate function) instead of only a string prefix, a per-site `extractPublicationDate` hook, and a `linkScope` option that filters which discovered links get enqueued at all (see `systemPatterns.md` for why content-matching and link-scope needed different strictness). Remaining: thread `publicationDate` through `src/lib/ingestion.ts` into `storeEmbeddings`'s insert row, and wire NNGroup's config into the `/api/ingest` GET route.
+- **NNGroup-specific crawling, done (2026-07-07)**: 
+    - `isNNGroupArticleUrl` and `extractNNGroupPublicationDate` (`src/lib/sites/nngroup.ts`) implement NNGroup-specific URL matching and publication-date extraction; 
+    - `crawlPage`/`crawlWebsite` (`src/lib/crawler.ts`) were generalized to accept a per-site `ArticleUrlMatcher` (string prefix or predicate function) instead of only a string prefix, a per-site `extractPublicationDate` hook, and a `linkScope` option that filters which discovered links get enqueued at all (see `systemPatterns.md` for why content-matching and link-scope needed different strictness); 
+    - `publicationDate` now threads through `src/lib/ingestion.ts` into `storeEmbeddings`'s insert row; 
+    - `/api/ingest`'s GET route uses the assembled `nngroupSiteConfig` (`src/lib/sites/types.ts`'s `SiteConfig` shape) directly. 
+    - Verified end-to-end via a manual smoke test (small `CRAWL_LIMIT`, real cron-authenticated `GET /api/ingest` call, confirmed correctly formatted `publication_date` values in Supabase).
 
 ## What's Left to Build
 1. **Multi-site crawler**: `crawlPage`/`crawlWebsite` now support the per-site matcher/hook/link-scope mechanism needed for this (see "NNGroup-specific crawling" above), proven out end-to-end for NNGroup. Still to do: apply the same pattern (a matcher + date extractor per site, following `src/lib/sites/nngroup.ts` as the template) to Smashing Magazine, CSS-Tricks, and web.dev.
-2. **Publication date extraction**: NNGroup's extraction is implemented (`extractNNGroupPublicationDate`) but not yet wired into `storeEmbeddings`'s insert row or into `getRelevantContext` (`src/lib/ai.ts`) — `PageData`/`ProcessedChunk`/`EmbeddingData` still need the `publicationDate` field threaded through the ingestion pipeline. The `documents` table and `match_documents` RPC have had the `publication_date` column/field since 2026-07-05.
+2. **Publication date extraction**: NNGroup's extraction and storage are fully wired end-to-end (`extractNNGroupPublicationDate` → `processPage` → `storeEmbeddings`, confirmed via Supabase in the 2026-07-07 smoke test). Still not wired: `src/lib/ai.ts`'s `getRelevantContext` only forwards `content` today, not `publication_date` — that's part of Step 2 (recency-aware LLM prompting), not this item.
 3. **Recency-aware LLM prompting**: Update the system prompt to prefer recent articles, resolve contradictions by recency, and include publication dates in citations.
 4. **Syntax highlighting**: Add a syntax highlighting library for code blocks in AI responses.
 5. **Vercel deployment verification**: End-to-end verification in production, including fixing the inherited Vercel crawler stability issue.
