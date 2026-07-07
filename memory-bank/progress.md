@@ -68,9 +68,11 @@
     - Verified end-to-end via a manual smoke test (small `CRAWL_LIMIT`, real cron-authenticated `GET /api/ingest` call, confirmed correctly formatted `publication_date` values in Supabase).
 
 ## What's Left to Build
-1. **Multi-site crawler**: `crawlPage`/`crawlWebsite` now support the per-site matcher/hook/link-scope mechanism needed for this (see "NNGroup-specific crawling" above), proven out end-to-end for NNGroup. Still to do: apply the same pattern (a matcher + date extractor per site, following `src/lib/sites/nngroup.ts` as the template) to Smashing Magazine, CSS-Tricks, and web.dev.
-2. **Publication date extraction**: NNGroup's extraction and storage are fully wired end-to-end (`extractNNGroupPublicationDate` → `processPage` → `storeEmbeddings`, confirmed via Supabase in the 2026-07-07 smoke test). Still not wired: `src/lib/ai.ts`'s `getRelevantContext` only forwards `content` today, not `publication_date` — that's part of Step 2 (recency-aware LLM prompting), not this item.
-3. **Recency-aware LLM prompting**: Update the system prompt to prefer recent articles, resolve contradictions by recency, and include publication dates in citations.
+(Reordered 2026-07-07 — see `activeContext.md`'s "Execution-order note" for why items 1 and 3 below were split out of strict roadmap order.)
+
+1. **Recency-aware LLM prompting — lightweight pass (next up)**: NNGroup's `publication_date` is fully wired through storage (extraction → `processPage` → `storeEmbeddings`, confirmed in the 2026-07-07 smoke test), but `src/lib/ai.ts`'s `getRelevantContext` still only forwards `content` — wire `publication_date` through into the prompt/citations, and update the system prompt to prefer recent articles when sources conflict. Done now, ahead of the remaining multi-site crawler work, to validate the full pipeline end-to-end on real data before replicating the crawler pattern three more times.
+2. **Multi-site crawler**: `crawlPage`/`crawlWebsite` now support the per-site matcher/hook/link-scope mechanism needed for this (see "NNGroup-specific crawling" above), proven out end-to-end for NNGroup. Still to do: apply the same pattern (a matcher + date extractor per site, following `src/lib/sites/nngroup.ts` as the template) to Smashing Magazine, CSS-Tricks, and web.dev.
+3. **Recency-aware LLM prompting — full revisit**: once Smashing Magazine, CSS-Tricks, and web.dev are all ingested, revisit to confirm recency-aware prompting and citations still work correctly at full scale, across all four sources.
 4. **Syntax highlighting**: Add a syntax highlighting library for code blocks in AI responses.
 5. **Vercel deployment verification**: End-to-end verification in production, including fixing the inherited Vercel crawler stability issue.
 
