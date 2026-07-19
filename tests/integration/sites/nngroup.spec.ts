@@ -29,11 +29,11 @@ test.describe("extractNNGroupPublicationDate()", () => {
 
   test("should extract the original publish date when an article has no update", async () => {
     const page = await browser.newPage();
-    await page.goto("https://www.nngroup.com/articles/journey-mapping-101/");
+    await page.goto("https://www.nngroup.com/articles/vibe-architects/");
     const result = await extractNNGroupPublicationDate(page);
     await page.close();
 
-    expect(result).toBe("2018-12-09");
+    expect(result).toBe("2026-06-19");
   });
 
   test("should return undefined when no date element is present", async () => {
