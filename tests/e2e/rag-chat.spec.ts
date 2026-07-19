@@ -99,3 +99,98 @@ test.describe("RAG Chat Integration", () => {
     await expect(citationLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
+
+test.describe("Recency-aware citation", () => {
+  let oldUrl: string;
+  let newUrl: string;
+  let uniqueId: string;
+
+  test.beforeAll(async () => {
+    const projectName = test.info().project.name;
+    uniqueId = `${projectName}-${Date.now()}-${Math.floor(
+      Math.random() * 1000,
+    )}`;
+    oldUrl = `https://example.com/test-recency-old-${uniqueId}`;
+    newUrl = `https://example.com/test-recency-new-${uniqueId}`;
+
+    // Ingest two conflicting documents on the same topic, dated differently.
+    // We use the real ingestion pipeline so publication_date flows through
+    // the same code path (processPage -> storeEmbeddings) as production.
+    await ingestData(
+      {
+        url: oldUrl,
+        title: `Touch Target Guidance (Old) [Test Run: ${uniqueId}]`,
+        content: `In test run [Test Run: ${uniqueId}], the recommended minimum touch target size for mobile UI is 24 pixels.`,
+        description: "Older touch target guidance",
+        lastModified: new Date().toISOString(),
+        publicationDate: "2020-01-01",
+      },
+      generateEmbedding,
+      supabase as any,
+    );
+
+    await ingestData(
+      {
+        url: newUrl,
+        title: `Touch Target Guidance (New) [Test Run: ${uniqueId}]`,
+        content: `In test run [Test Run: ${uniqueId}], the recommended minimum touch target size for mobile UI is 48 pixels.`,
+        description: "Newer touch target guidance",
+        lastModified: new Date().toISOString(),
+        publicationDate: "2024-06-01",
+      },
+      generateEmbedding,
+      supabase as any,
+    );
+  });
+
+  test.afterAll(async () => {
+    for (const url of [oldUrl, newUrl]) {
+      const { error: docError } = await supabase
+        .from("documents")
+        .delete()
+        .eq("url", url);
+      if (docError) {
+        console.error(`Failed to clean up test document ${url}:`, docError);
+      }
+
+      const { error: crawlError } = await supabase
+        .from("crawled_pages")
+        .delete()
+        .eq("url", url);
+      if (crawlError) {
+        console.error(`Failed to clean up crawled_pages for ${url}:`, crawlError);
+      }
+    }
+  });
+
+  // NOTE: this depends on real LLM instruction-following against a hosted
+  // model, so assertions target the substantive fact and citation URL
+  // rather than exact wording. Expect the same flakiness tolerance as the
+  // "should provide an answer..." test above (see its TODO).
+  test("should prefer and cite the more recently dated source when sources conflict", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const question = `According to test run [Test Run: ${uniqueId}], what is the recommended minimum touch target size?`;
+
+    const sendButton = page.getByLabel("Send message");
+    const searchForm = page.getByRole("search");
+    const messageInput = searchForm.locator('input[type="text"]');
+
+    await messageInput.fill(question);
+    await sendButton.click();
+
+    const messageList = page.getByRole("list");
+    const aiMessage = messageList.getByRole("listitem").nth(1);
+
+    // The answer should reflect the newer guidance (48 pixels), not the
+    // superseded older guidance (24 pixels).
+    await expect(aiMessage).toContainText("48", { timeout: 30000 });
+    await expect(aiMessage).not.toContainText("24 pixels");
+
+    // The citation should point at the newer document's URL.
+    const newCitationLink = aiMessage.locator(`a[href="${newUrl}"]`);
+    await expect(newCitationLink.first()).toBeVisible();
+  });
+});

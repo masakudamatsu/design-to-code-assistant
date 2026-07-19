@@ -58,4 +58,25 @@ describe("Chat API Route", () => {
     // Verify streamText was called
     expect(streamText).toHaveBeenCalled();
   });
+
+  test("should include recency and date-citation instructions in the system prompt", async () => {
+    const { POST } = await import("@/app/api/chat/route");
+
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+
+    await POST(req);
+
+    const systemMessage = vi.mocked(streamText).mock.calls[0][0]
+      .messages[0] as { role: string; content: string };
+
+    expect(systemMessage.content).toContain("Date:");
+    expect(systemMessage.content).toMatch(/prefer.*recent/i);
+    expect(systemMessage.content).toContain("(YYYY-MM-DD)");
+    expect(systemMessage.content).toContain("(n.d.)");
+  });
 });

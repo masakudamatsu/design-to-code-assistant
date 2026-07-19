@@ -42,5 +42,7 @@ export async function getRelevantContext(message: string): Promise<string> {
 
   // 3. Format the context into a single string to inject into the AI prompt
   // Note: Content already includes Title and URL from Context Enrichment in ingestion.ts
-  return data.map((doc: any) => doc.content).join("\n\n---\n\n");
+  return data
+    .map((doc: any) => `Date: ${doc.publication_date ?? "Unknown"}\n${doc.content}`)
+    .join("\n\n---\n\n");
 }
