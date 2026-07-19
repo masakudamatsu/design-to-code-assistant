@@ -7,6 +7,8 @@ import ChatInput from "@/components/ChatInput";
 import MessageList from "@/components/MessageList";
 import TypingIndicator from "@/components/TypingIndicator";
 import MetadataDisplay from "@/components/MetadataDisplay";
+import SuggestedQuestionCard from "@/components/SuggestedQuestionCard";
+import suggestedQuestions from "@/data/suggestedQuestions.json";
 
 interface ChatInterfaceProps {
   lastCrawledAt: string | null;
@@ -38,6 +40,16 @@ const ChatInterface: FC<ChatInterfaceProps> = ({ lastCrawledAt }) => {
               Ask questions about the site content.
             </p>
             <MetadataDisplay variant="welcome" lastCrawledAt={lastCrawledAt} />
+          </div>
+
+          <div className="grid w-full max-w-2xl gap-3 p-4 sm:grid-cols-2">
+            {suggestedQuestions.map((question) => (
+              <SuggestedQuestionCard
+                key={question}
+                question={question}
+                onSendMessage={handleSendMessage}
+              />
+            ))}
           </div>
 
           <div className="w-full max-w-2xl p-4">

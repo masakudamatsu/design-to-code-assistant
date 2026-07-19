@@ -51,3 +51,15 @@ Confirm recency-aware prompting and citations still work correctly at full scale
 - Add a syntax highlighting library (e.g. `rehype-highlight` via `react-markdown`) for code blocks in AI responses
 
 **Step 4 — Vercel deployment verification** (final end-to-end production smoke test once all features are in place)
+
+## Recent Work (outside the crawler roadmap above)
+
+**Suggested-question cards on the welcome screen — done (2026-07-19)**: Added a set of clickable cards to the pre-first-message welcome screen, each showing a preset question; clicking one submits it as the user's message via the existing `handleSendMessage`/`useChat().sendMessage` path — the same call `ChatInput`'s submit handler already makes.
+
+Implementation: `src/data/suggestedQuestions.json` holds a bare array of question strings (one per ingested source — NNGroup, Smashing Magazine, CSS-Tricks, web.dev) that can be edited directly to change the questions or how many render; `src/components/SuggestedQuestionCard.tsx` renders a single card as a real `<button>` (keyboard-accessible for free, per the project's keyboard-accessibility rule in `CLAUDE.md`); `ChatInterface.tsx`'s welcome-screen branch imports the JSON and `.map()`s it directly to cards — no intermediate "SuggestedQuestions" wrapper component, since `ChatInterface` already hands `handleSendMessage` straight to `ChatInput` with no in-between component, and an extra layer here would only have passed the prop through without adding logic (flagged during planning, dropped from the design before implementation).
+
+Visual style: this is the app's first use of `shadow-*` utilities anywhere (an elevated hover-lift card — `shadow-md` → `hover:shadow-lg` plus `hover:-translate-y-0.5`), a deliberate, narrowly-scoped departure from the rest of the UI's flat, shadow-free background-contrast convention (see `systemPatterns.md`/`techContext.md` conventions elsewhere), chosen specifically for this new "clickable card" element type per explicit user preference.
+
+No new hide/loading logic was needed: `useChat`'s `sendMessage` synchronously appends the user message (already relied on by the assertion order in `tests/e2e/chat.spec.ts`), so `messages.length` flips to 1 the instant a card is clicked, which already unmounts the whole welcome screen — cards included — via the existing `messages.length === 0` ternary in `ChatInterface.tsx`.
+
+Verified via TDD: `tests/e2e/suggested-questions.spec.ts` (asserts one button per JSON entry is visible; asserts clicking one puts its exact text in the message list) was written and confirmed failing before any component code existed, then confirmed passing after implementation. Also manually verified in the browser.
