@@ -79,4 +79,26 @@ describe("Chat API Route", () => {
     expect(systemMessage.content).toContain("(YYYY-MM-DD)");
     expect(systemMessage.content).toContain("(n.d.)");
   });
+
+  test("should instruct the LLM to cite sources using reusable footnote markers", async () => {
+    const { POST } = await import("@/app/api/chat/route");
+
+    const req = new Request("http://localhost/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+
+    await POST(req);
+
+    const systemMessage = vi.mocked(streamText).mock.calls[0][0]
+      .messages[0] as { role: string; content: string };
+
+    // Teaches the [^n] footnote marker syntax, not a direct inline link
+    expect(systemMessage.content).toContain("[^1]");
+    expect(systemMessage.content).toMatch(/footnote/i);
+    // Teaches that a source cited again later must reuse its original number
+    expect(systemMessage.content).toMatch(/reuse|same number|already cited/i);
+  });
 });

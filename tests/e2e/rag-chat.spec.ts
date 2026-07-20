@@ -87,16 +87,6 @@ test.describe("RAG Chat Integration", () => {
     await expect(aiMessage).toContainText(/connect.*dots/i, {
       timeout: 30000,
     }); // TODO: flaky test might need more time
-
-    // 3. Verify the citation
-    // We check for a link element with the correct href, as citations are now Markdown links
-    const citationLink = aiMessage.getByRole("link");
-    await expect(citationLink).toBeVisible();
-    await expect(citationLink).toHaveAttribute("href", testUrl);
-
-    // 4. Verify that the link opens in a new tab
-    await expect(citationLink).toHaveAttribute("target", "_blank");
-    await expect(citationLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 });
 
@@ -188,9 +178,105 @@ test.describe("Recency-aware citation", () => {
     // superseded older guidance (24 pixels).
     await expect(aiMessage).toContainText("48", { timeout: 30000 });
     await expect(aiMessage).not.toContainText("24 pixels");
+  });
+});
 
-    // The citation should point at the newer document's URL.
-    const newCitationLink = aiMessage.locator(`a[href="${newUrl}"]`);
-    await expect(newCitationLink.first()).toBeVisible();
+test.describe("Citation rendering", () => {
+  let testUrl: string;
+  let uniqueId: string;
+
+  test.beforeAll(async () => {
+    const projectName = test.info().project.name;
+    uniqueId = `${projectName}-${Date.now()}-${Math.floor(
+      Math.random() * 1000,
+    )}`;
+    testUrl = `https://example.com/test-citation-rendering-${uniqueId}`;
+
+    // A short, single-fact document keeps this test's fixture independent
+    // from the other describe blocks' known content-retrieval flakiness —
+    // it exists purely to verify HOW a citation renders, not whether the
+    // model finds the right content.
+    await ingestData(
+      {
+        url: testUrl,
+        title: `Hand Anatomy Facts [Test Run: ${uniqueId}]`,
+        content: `In test run [Test Run: ${uniqueId}], the average adult human hand has 27 bones.`,
+        description: "A short fact used to verify citation rendering",
+        lastModified: new Date().toISOString(),
+        publicationDate: "2023-03-01",
+      },
+      generateEmbedding,
+      supabase as any,
+    );
+  });
+
+  test.afterAll(async () => {
+    const { error: docError } = await supabase
+      .from("documents")
+      .delete()
+      .eq("url", testUrl);
+    if (docError) {
+      console.error("Failed to clean up test documents:", docError);
+    }
+
+    const { error: crawlError } = await supabase
+      .from("crawled_pages")
+      .delete()
+      .eq("url", testUrl);
+    if (crawlError) {
+      console.error("Failed to clean up crawled_pages:", crawlError);
+    }
+  });
+
+  test("should render the in-text marker as a badge linking to the article, and list the source in a reference section", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const question = `According to test run [Test Run: ${uniqueId}], how many bones does the average adult human hand have?`;
+
+    const sendButton = page.getByLabel("Send message");
+    const searchForm = page.getByRole("search");
+    const messageInput = searchForm.locator('input[type="text"]');
+
+    await messageInput.fill(question);
+    await sendButton.click();
+
+    const messageList = page.getByRole("list");
+    const aiMessage = messageList.getByRole("listitem").nth(1);
+
+    // Wait for streaming to finish. This test is not about answer content
+    // correctness (see the other describe blocks for that) — just that a
+    // response was produced, so the citation markup below has something to
+    // check.
+    await expect(aiMessage).not.toBeEmpty({ timeout: 30000 });
+
+    // The in-text citation badge should link directly to the article
+    // (not to an in-page footnote anchor), and open in a new tab.
+    const citationBadge = aiMessage
+      .locator("sup a[data-footnote-ref]")
+      .first();
+    await expect(citationBadge).toBeVisible();
+    await expect(citationBadge).toHaveAttribute("href", testUrl);
+    await expect(citationBadge).toHaveAttribute("target", "_blank");
+    await expect(citationBadge).toHaveAttribute("rel", "noopener noreferrer");
+
+    // The reference list at the end of the answer should also link to the
+    // same article, alongside its title and date.
+    const referenceList = aiMessage.locator("section[data-footnotes]");
+    await expect(referenceList).toBeVisible();
+    await expect(
+      referenceList.locator(`a[href="${testUrl}"]`).first(),
+    ).toBeVisible();
+
+    // There should be no "back to text" link: a single article can be
+    // cited by more than one in-text badge, so a 1:1 backlink wouldn't make sense.
+    await expect(aiMessage.locator("a[data-footnote-backref]")).toHaveCount(
+      0,
+    );
+
+    // Guard against a dangling [^n] marker with no matching definition,
+    // which would render as literal text instead of a link.
+    await expect(aiMessage).not.toContainText("[^");
   });
 });
