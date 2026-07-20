@@ -7,6 +7,7 @@
 - **AI/LLM Orchestration:** LangChain.js (for text splitting)
 - **Frontend AI Integration:** Vercel AI SDK
 - **Markdown Rendering:** `react-markdown` with `remark-gfm`
+- **Syntax Highlighting:** A syntax highlighting library for code blocks in AI responses (e.g. `rehype-highlight` via `react-markdown`, or `react-syntax-highlighter`) — to be selected during implementation
 - **Typography Styling:** `@tailwindcss/typography`
 
 ## Services & Platforms
@@ -18,7 +19,9 @@
 
 ## Database Schema
 - **SQL Scripts:** Custom SQL, such as function definitions, is stored in the `supabase/` directory. These scripts should be applied manually via the Supabase SQL Editor to keep the live database schema in sync with the repository.
-- **Table Structure:** The `documents` table uses a flat schema where metadata fields (url, title, description, etc.) are stored as individual columns, rather than in a single JSONB column.
+- **Table Structure:** The `documents` table uses a flat schema where metadata fields (url, title, description, publication_date, etc.) are stored as individual columns, rather than in a single JSONB column. `publication_date` stores each article's original publication date. As of 2026-07-07 it's populated end-to-end for NNGroup (`extractNNGroupPublicationDate` → `storeEmbeddings`); as of 2026-07-08 it's also consumed on the query side — `src/lib/ai.ts`'s `getRelevantContext` formats it into each excerpt, and the chat system prompt uses it for recency-based conflict resolution and citations (see `systemPatterns.md`). The full revisit across all four sites (Step 2b) is still pending until the other three are ingested (see `activeContext.md`).
+- **Postgres gotcha — changing a function's return type:** `create or replace function` fails with `42P13: cannot change return type of existing function` if the new version's `returns table (...)` adds/removes a column (the row type differs from the OUT parameters on record). Fix: `drop function if exists match_documents(vector(1024), float, int)` before the `create or replace function` block. This only drops the function definition, not table data, so it's safe to keep in `supabase/match_documents.sql` permanently for future schema changes.
+- **Schema-change convention:** With no migration tool in this project, `supabase/documents.sql`'s `drop table if exists` + recreate is the accepted way to change the `documents` table schema *while the table holds no meaningful data* (confirmed acceptable as of 2026-07-05, pre-production). Once real ingested data exists, this should switch to non-destructive `alter table ... add column` scripts instead, to avoid forcing a full re-crawl/re-embed.
 
 ## Development & Testing
 - **E2E & Visual Regression Testing:** Playwright
@@ -38,6 +41,7 @@
   - `extractLinks(browser, url, removeQueryParams?)`: Parses a page to find all unique, internal, absolute URLs, excluding fragments and optionally stripping query strings for deduplication.
   - `crawlWebsite(startUrl, limit, onPageCrawled?, targetSubdirectory?, removeQueryParams?)`: Orchestrates the entire crawl, managing a queue of URLs to visit and aggregating content.
 - **Testing (`tests/integration/crawler.spec.ts`):** An integration test suite verifies the functionality of the crawler functions against live websites.
+- **Testing constraint — `crawlWebsite()` cannot be reliably tested with Vitest:** `crawlPage`/`extractLinks` accept an already-constructed `browser` as a parameter (dependency injection), so mocking `playwright`'s `chromium.launch()` via `vi.mock` works fine for them. `crawlWebsite` is different: it calls the unexported `getBrowser()` internally, which does a conditional `require("playwright")` based on `process.env.VERCEL`. This dynamic, conditional require is not reliably intercepted by `vi.mock("playwright", ...)` — confirmed empirically (2026-07-05) when a Vitest-mocked `crawlWebsite` test silently launched a real browser and made a real network request to a fake URL instead of using the mock (the test log showed a genuine 404 from the real site, and the mock functions had zero calls). Always test `crawlWebsite`'s behavior via real Playwright integration tests (e.g. `tests/integration/crawler.spec.ts`, `tests/integration/sites/*.spec.ts`) — do not write Vitest unit tests for it.
 
 ## Coding Standards & References
 The following standards files act as strict reference documentation. **Before writing code for any of these technologies, you MUST read the corresponding standard file in `docs/standards/`.**

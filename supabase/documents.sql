@@ -21,6 +21,7 @@ create table documents (
   title text,
   description text,
   last_modified text,
+  publication_date date,
   chunk_index integer,
   embedding vector(1024)
 );

@@ -3,6 +3,7 @@ import { crawlWebsite } from "@/lib/crawler";
 import { ingestData } from "@/lib/ingestion";
 import { generateEmbedding } from "@/lib/ai";
 import { supabase } from "@/lib/supabase";
+import { nngroupSiteConfig } from "@/lib/sites/nngroup";
 
 // Allow the crawler to run for up to 60 seconds (max for Vercel Hobby)
 export const maxDuration = 60;
@@ -13,25 +14,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const targetUrl = process.env.NEXT_PUBLIC_TARGET_URL;
-  const targetSubdirectory = process.env.NEXT_PUBLIC_TARGET_URL_SUBDIRECTORY;
-
-  if (!targetUrl) {
-    return NextResponse.json(
-      { error: "Missing NEXT_PUBLIC_TARGET_URL environment variable" },
-      { status: 500 },
-    );
-  }
-
   try {
     const limit = process.env.CRAWL_LIMIT
       ? parseInt(process.env.CRAWL_LIMIT)
       : 1000;
-    const removeQueryParams = process.env.REMOVE_QUERY_PARAMS === "true";
 
     // Start crawling with the ingestion callback
     const visited = await crawlWebsite(
-      targetUrl,
+      nngroupSiteConfig.entryUrl,
       limit,
       async (page) => {
         // Skip ingestion if content is null (which indicates it was outside the target subdirectory)
@@ -41,8 +31,12 @@ export async function GET(request: NextRequest) {
         console.log(`Ingesting page: ${page.url}`);
         await ingestData(page, generateEmbedding, supabase as any);
       },
-      targetSubdirectory,
-      removeQueryParams,
+      nngroupSiteConfig.isArticleUrl,
+      nngroupSiteConfig.removeQueryParams,
+      {
+        extractPublicationDate: nngroupSiteConfig.extractPublicationDate,
+        linkScope: nngroupSiteConfig.linkScope,
+      },
     );
 
     // Record the successful completion

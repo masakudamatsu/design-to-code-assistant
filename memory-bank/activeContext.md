@@ -1,137 +1,75 @@
 # Active Context
 
-## Primary Goal
-Our top priority is to finish building a usable, self-contained prototype of the application as quickly as possible. The core workflow will be for a user to provide a website URL, trigger a one-time ingestion, and then immediately begin asking questions of the chatbot.
+## Starting Point
+This project is forked from `site-search-chatbot`. The following features are **inherited and working**:
+- Full Next.js application (frontend + backend)
+- Playwright-based web crawler with smart ingestion (Last-Modified headers + SHA-256 checksums)
+- Streaming chat interface with RAG (retrieval-augmented generation)
+- Supabase pgvector storage (1024-dim vectors, BAAI/bge-m3 embeddings via Hugging Face)
+- LLM hosted on Hugging Face (`openai/gpt-oss-20b`, OpenAI-compatible endpoint)
+- Vercel Cron Job configured in `vercel.json` (but see Known Issues below for stability)
+- Row Level Security on Supabase tables
+- Playwright E2E and integration test suite
 
-## Current Focus Chain
-We are transitioning from the prototype phase to a more robust, production-ready system.
+## Inherited Known Issues
+- **Vercel Crawler Stability**: The crawler crashes on Vercel after the first page ("Target page, context or browser has been closed"). Likely stems from serverless memory limits or Chromium instability during multi-page navigation. This means automated ingestion via Vercel Cron Job does not currently work in production.
+- **Safari/Firefox UI Freezing**: React Markdown rendering can occupy the main thread, causing UI lag during streaming in Safari and occasional timeouts in Firefox E2E tests.
+- **E2E Database Assertion Flakiness**: Assertions for database state in `tests/e2e/ingest.spec.ts` are occasionally flaky due to replication lag and have been temporarily commented out.
+- **E2E Mocking Limits**: The success assertion in `tests/e2e/error-handling.spec.ts` is commented out because mocking the Vercel AI SDK stream protocol for retried requests is unreliable in the test environment.
 
-## Recently Completed
-- **Migration to Hugging Face**:
-    *   **Provider Shift**: Completely migrated from Together AI to Hugging Face for both embeddings and LLM chat.
-    *   **Embedding Model**: Switched to `BAAI/bge-m3` (1024 dims) using the Hugging Face `InferenceClient`.
-    *   **Chat Model**: Continued using `openai/gpt-oss-20b` but now hosted via Hugging Face's OpenAI-compatible endpoint.
-    *   **Optimized Chunking**: Increased `chunkSize` to 2000 and `chunkOverlap` to 300 to leverage `BGE-M3`'s 8192-token context window, significantly improving retrieval precision.
-    *   **Dependency Upgrade**: Upgraded `ai`, `@ai-sdk/react`, and `react` to resolve version mismatches between the AI SDK and new providers.
+## Inherited Learnings
+- **`innerText` vs. manual DOM traversal**: Browser-native `innerText` is superior for preserving semantic proximity in complex web layouts. Manual traversal leads to flattened text and LLM hallucinations.
+- **Header marker injection**: Injecting `# ` markers into headings before `innerText` extraction did not improve answer quality. Reverted to pure `innerText`.
+- **Splitter overlap across hard separators**: `RecursiveCharacterTextSplitter` does not carry overlap across `\n\n` boundaries, which is acceptable — semantic purity at section boundaries outweighs forced overlap.
 
-- **Ingestion Performance and Stability:**
-    *   **Crawler Performance Optimization**:
-        - Moved same-origin check for redirects inside `crawlPage` to skip scraping off-origin pages.
-        - Implemented early exit in `crawlPage` to skip scraping if a redirect lands on an already visited URL.
-        - Optimized execution order to perform these checks immediately after navigation, before header extraction or content scraping.
-        - Refactored the URL queue from an array to a `Set` to automatically prevent duplicate queuing and improve the accuracy of real-time progress logging.
-    *   **Embedding Model Upgrade**: Switched to `BAAI/bge-m3` (1024 dimensions) via Hugging Face. This model has an 8192-token context window.
-    *   **Optimized Chunking**: Increased `chunkSize` to 2000 and `chunkOverlap` to 300 in `src/lib/ingestion.ts` to leverage the 8192-token limit, improving semantic coherence and retrieval accuracy.
-    *   **Crawler Redirect Strictness**: Implemented an origin check in `src/lib/crawler.ts` to ensure the crawler doesn't follow redirects to external domains, preventing crawler leakage.
-    *   **Supabase Security Hardening**: Enabled Row Level Security (RLS) on `documents` and `crawled_pages` tables. Moved the `vector` extension to a dedicated `extensions` schema and updated the `match_documents` function with a strict `search_path = public, extensions` for enhanced security.
+## New Work Remaining (in recommended order)
 
-- **Prepare for Production Deployment:**
-    *   **Environment Refactor**: Renamed `TARGET_URL` to `NEXT_PUBLIC_TARGET_URL` and introduced `NEXT_PUBLIC_CHAT_MODEL` to make configuration accessible to both frontend and backend.
-    *   **Metadata Display**: Created a reusable `MetadataDisplay` component to show the active website and LLM model on the UI, improving transparency and reusability.
-    *   **Search Engine Privacy**: Added `noindex, nofollow` metadata to the root layout to prevent search engines from indexing the test site.
-    *   **TDD Verification**: Updated backend tests and added new E2E tests to verify that metadata is correctly displayed, that privacy settings are in place, and that environment variables are properly utilized.
-    *   **Documentation**: Updated `README.md` with production setup instructions and new environment variable requirements.
-    *   **Chromium Fix for Vercel**: Refactored the crawler to use `@sparticuz/chromium-min` and `playwright-core` in production. Implemented dynamic architecture detection (`process.arch`) to select the correct binary pack (x64/arm64) and increased function timeout to 60s.
-    *   **Embedding Model Migration**: Switched to `intfloat/multilingual-e5-large-instruct` (1024 dimensions) after the previous model was deprecated by Together AI. Refactored the code to use the `EMBEDDING_MODEL` environment variable for better resilience.
-    *   **SQL Refactor**: Restructured the `supabase/` folder into task-oriented scripts (`documents.sql`, `crawled_pages.sql`, `match_documents.sql`) and updated all schema definitions to the new 1024-dimension requirement.
-    *   **Crawler Improvements**: Added real-time progress logging to the crawler, displaying the count of processed pages against total discovered URLs.
-    *   **Vercel Ingestion Status**: Deployment is successful, but the crawler currently crashes on Vercel after the first page ("Target page, context or browser has been closed"). This remains an open issue, likely related to memory limits or environment stability.
+**Execution-order note (2026-07-07):** Step 2 was originally sequenced after all of Step 1 completed. We've since split it into two passes and moved the first pass ahead of Step 1's remaining sub-tasks (3–6) — see **Step 2a** below for the rationale.
 
-- **Enhance Answer Quality (Text Splitting & Context Enrichment):**
-    *   **Configurable Text Splitting**: Implemented the `TEXT_SEPARATORS` environment variable to allow per-site and per-language customization of the splitting hierarchy.
-    *   **Smarter Default Separators**: Updated default separators to `["\n\n", "\n", ". ", " ", ""]` to improve semantic coherence by prioritizing sentence-level breaks over mid-sentence word splits.
-    *   **Context Enrichment**: Prepending Page Title and URL to every text chunk in `src/lib/ingestion.ts` to maintain semantic context across small chunks.
-    *   Refactored the RAG prompt in `src/app/api/chat/route.ts` and the retrieval logic in `src/lib/ai.ts` to remove redundant headers.
-    *   Updated E2E and unit tests to verify the enrichment logic and ensure retrieval stability.
-    *   Updated `README.md` with detailed Supabase initialization and re-ingestion instructions.
-    *   Added `supabase/clear-crawl-history.sql` helper script.
+**Step 1 — Multi-site crawler + publication date extraction**, broken into sub-tasks:
 
-- **Crawler Subdirectory Restriction & Deduplication:**
-    *   **Subdirectory Filtering**: Implemented `NEXT_PUBLIC_TARGET_URL_SUBDIRECTORY` to optionally restrict content scraping to a specific path. The crawler still traverses the entire domain to discover links but skips ingestion for pages outside the specified path.
-    *   **Query String Stripping**: Introduced `REMOVE_QUERY_PARAMS` to optionally strip query strings from discovered links. This improves deduplication for websites that use tracking parameters or variations that don't change content.
-    *   **Test Suite Hardening**: Fixed test determinism by explicitly setting environment variables in mocks.
-    *   **Documentation & UX**: Updated `README.md` with new configuration options and cleaned up redundant console logs.
+1. **DB schema change**: Add `publication_date` column to the `documents` table. Must come first — the column needs to exist before any crawl can write to it. — ✅ **Done (2026-07-05)**: Added `publication_date date` (nullable) to `documents` in `supabase/documents.sql`, and to the `match_documents` RPC's return table/select list in `supabase/match_documents.sql`. Verified via new integration test `tests/vitest/documents-schema.spec.ts` (inserts a row with `publication_date` directly via the Supabase client and confirms `match_documents` returns it). Scope was deliberately narrow: extraction/population logic (threading `publication_date` through `PageData` → `ProcessedChunk`/`EmbeddingData` → `storeEmbeddings` in `src/lib/ingestion.ts`, and surfacing it in `src/lib/ai.ts`'s `getRelevantContext`) is still unimplemented and belongs to sub-task 2 below.
+2. **Crawl and ingest NNGroup articles** (`https://www.nngroup.com/articles/*`) — ✅ **Done (2026-07-07)**: Entry point is the paginated article list (see `systemPatterns.md`). `isNNGroupArticleUrl`/`extractNNGroupPublicationDate` (`src/lib/sites/nngroup.ts`) implement NNGroup-specific URL matching (reads NNGroup's `#gaDataPubDate` analytics element for the date — see `techContext.md`) and publication-date extraction; `crawlPage`/`crawlWebsite` (`src/lib/crawler.ts`) were generalized to accept a per-site `ArticleUrlMatcher`, an `extractPublicationDate` hook, and a `linkScope` link-filtering option; `publicationDate` now threads through `src/lib/ingestion.ts` into `storeEmbeddings`'s insert row; the `/api/ingest` GET route now uses the assembled `nngroupSiteConfig` (`src/lib/sites/types.ts`'s `SiteConfig` shape) directly instead of the old generic env-var-driven target (`POST` is unchanged — still generic, used by `tests/e2e/ingest.spec.ts`). Verified via a manual smoke test: local dev server, `CRAWL_LIMIT=10`, a real cron-authenticated `GET /api/ingest` call, confirmed resulting `documents` rows have correctly formatted `publication_date` values. That smoke test also caught a real bug, since fixed: NNGroup's entry URL needs the `#articles` hash fragment (`.../articles/?asset=articles#articles`) — without it the page renders only a short sidebar list instead of the full paginated article listing (see `systemPatterns.md`).
+3. **Crawl and ingest Smashing Magazine articles** (`https://www.smashingmagazine.com/YYYY/MM/*/`): Same approach, different pagination URL format and date markup. — 🔜 Next up.
+4. **Crawl and ingest CSS-Tricks articles** (`https://css-tricks.com/*/`): Same approach.
+5. **Crawl and ingest web.dev articles** (`https://web.dev/articles/*`): Trickiest of the four — the `/discover` entry point mixes article and non-article links, so URL pattern matching must filter aggressively. Do last to benefit from patterns established in sub-tasks 2–4.
+6. **Fix the Vercel crawler stability bug** (crashes after first page): Do last within this step — doesn't block local development or testing of sub-tasks 1–5, and the fix will be cleaner once the multi-site crawler architecture is settled.
 
-- **Show Last Crawled Date:**
-    *   **New Database Table**: Created `crawl_status` to record successful crawl completions.
->>>>+++ REPLACE
+**Step 2a — Recency-aware LLM prompting, lightweight pass** — ✅ **Done (2026-07-08)**:
+Reordering decision (2026-07-07): with NNGroup fully wired end-to-end (extraction → storage), it's cheap to validate the whole pipeline design now, before replicating the crawler pattern three more times for Smashing Magazine/CSS-Tricks/web.dev — catches a design gap early instead of after 4x the ingestion work. `src/lib/ai.ts`'s `getRelevantContext` previously only forwarded `doc.content` from `match_documents`, ignoring the `publication_date` field it already returns (confirmed by reading the file 2026-07-07).
 
-    - **Backend Integration**: Updated `/api/ingest` to record a completion timestamp in `crawl_status` upon successful completion.
-    - **Frontend Refactor**: Converted `src/app/page.tsx` to a Server Component for secure data fetching and created `src/components/ChatInterface.tsx` for client-side chat logic.
-    - **UI Enhancement**: Updated `MetadataDisplay.tsx` to show the "Last crawled" date with hours and minutes. Implemented client-side rendering via `useEffect` to ensure correct localization to the user's timezone and resolve hydration mismatches.
-    - **Quality Assurance**: Added an E2E test `tests/e2e/metadata.spec.ts` that verifies the timezone-aware date display by injecting test records and forcing browser timezones.
-    - **Test Integrity**: Refactored `afterAll` hooks in all integration and E2E tests to ensure they correctly clean up metadata tables (`crawled_pages`, `crawl_status`) using targeted, safe deletion logic to protect development data.
-    - **Error Handling**: Implemented a user-friendly error message ("Our servers are at capacity...") and an "Ask Again" retry button in `ChatInterface.tsx` to handle LLM API failures (e.g., 503 errors).
-    - **E2E Validation**: Added `tests/e2e/error-handling.spec.ts` to verify the error UI and retry trigger, using Playwright request interception.
+Implementation: `getRelevantContext` now prepends a `Date: ${doc.publication_date ?? "Unknown"}` line ahead of each excerpt's existing `content` (which already has `Title:`/`URL:` baked in from ingestion). This is done at **query time**, not inside `ingestion.ts`'s Context Enrichment step — deliberately, because the smart-ingestion diff checksums raw scraped page content, not the enriched string, so an ingestion-time format change would not have been picked up by already-ingested NNGroup rows without a forced re-crawl (see `systemPatterns.md`). The chat system prompt (`src/app/api/chat/route.ts`) now instructs the LLM to read the `Date:` field, prefer the more recently dated excerpt when sources conflict or overlap, cite using `[Title (YYYY-MM-DD)](URL)`, and fall back to `[Title (n.d.)](URL)` (standard academic convention for an undated source, per explicit user direction during planning) when the date is `Unknown`.
 
-- **Implement Smart Ingestion & Automation:**
-    *   Implemented "Smart Updates" using `Last-Modified` headers and SHA-256 content checksums stored in a new `crawled_pages` table.
-    *   Optimized crawler with a 10s timeout and strict origin-matching to handle obsolete/slow links.
-    *   Secured the `/api/ingest` endpoint with `CRON_SECRET` and automated it via Vercel Cron Jobs.
-    *   Removed manual ingestion UI from the frontend.
-    *   Standardized test scripts in `package.json` and documented everything in `README.md`.
-- **Full E2E Testing:**
-    *   Verified the entire UI-driven ingestion and Q&A flow with `tests/e2e/rag-chat.spec.ts`.
-- **Integrate RAG into Chat API:**
-    *   Implemented context retrieval in `src/app/api/chat/route.ts` using `getRelevantContext`.
-    *   Updated the system prompt to enforce Markdown citations and strict source attribution.
-    *   Handled message format differences (string vs parts) to ensure compatibility with Vercel AI SDK 5.0.
-    *   Verified functionality with `tests/e2e/rag-chat.spec.ts` using a **Unique Content** strategy (injecting unique IDs into content and query) to isolate parallel test runs without serialization.
-- **Ingestion Deduplication & Verification:**
-    *   Updated `storeEmbeddings` in `src/lib/ingestion.ts` to delete existing embeddings for a URL before inserting new ones.
-    *   Refactored integration tests to Vitest (`tests/vitest/ingestion.spec.ts`) and added a deduplication test case.
-    *   Added `tests/vitest/retrieval.spec.ts` to verify end-to-end retrieval accuracy and deduplication against the real database.
-- **RAG Tuning:**
-    *   Optimized `match_threshold` (0.5) and `match_count` (10) in `src/lib/ai.ts` to ensure retrieval of relevant documents like `People.html`.
-    *   Increased default ingestion limit to 45 pages in `src/app/api/ingest/route.ts`.
-- **Database Schema Synchronization:**
-    *   Confirmed the live Supabase database uses a flat schema for the `documents` table (columns: `url`, `title`, etc., instead of a `metadata` JSONB column).
-    *   Updated `supabase/match_documents.sql` to reflect the correct function definition for this flat schema.
-    *   Created `supabase/schema.sql` to document the table definition and extension setup.
-    *   Updated `src/lib/ai.ts` and its tests to correctly handle the flat data structure returned by the database.
-- **Implement Vector Search Logic:**
-    *   Created the `match_documents` SQL function and stored it in the repository.
-    *   Implemented the `getRelevantContext` function in `lib/ai.ts`.
-    *   Set up Vitest for integration testing and wrote a comprehensive, mocked test suite for the AI library.
-- **Write E2E Test for Ingestion UI:**
-    *   Created a Playwright test to verify the new UI components.
-    *   Mocked the `/api/ingest` endpoint to test the UI's response to different states (loading, success, error).
-- **Add a "Load Website" UI to the Frontend:**
-    *   Added an input field and "Load" button to the main page.
-    *   Implemented client-side logic to call the `/api/ingest` endpoint.
-    *   Added UI to display status feedback to the user during ingestion.
-- **Crawler/Ingestion Integration**:
-    - Created `src/lib/supabase.ts` and `src/lib/ai.ts` to provide real clients for the database and embedding generation.
-    - Added integration tests for both clients.
-    - Refactored `src/lib/crawler.ts` to improve performance and support a streaming callback.
-    - Created an API endpoint at `src/app/api/ingest/route.ts` that ties the entire pipeline together.
-    - Added an E2E test for the ingestion API (database assertions temporarily commented out).
-- **Data Ingestion Pipeline**:
-    - Implemented `processPage`, `generateEmbeddings`, `storeEmbeddings`, and the `ingestData` orchestrator.
-    - Followed TDD with a comprehensive integration test suite.
-- **Initial Crawler Implementation**:
-    - Developed the core recursive crawling, content extraction, link discovery, and redirect handling logic.
+Verified via: `tests/vitest/ai.spec.ts` (date formatting + null-date fallback to `"Unknown"`), `tests/vitest/api-chat.spec.ts` (system prompt text contains the new date/recency/citation instructions), and a new e2e case in `tests/e2e/rag-chat.spec.ts` ("Recency-aware citation" describe block) that ingests two documents with directly conflicting content and different `publicationDate` values and confirms the real hosted LLM (`gpt-oss-20b`) answers with the newer fact and cites the newer document's URL — passed 3/3 runs.
 
-## Learnings & Discarded Approaches
-- **Manual DOM Traversal vs. `innerText`**:
-    -   *Attempt*: We tried to replace `innerText` with a manual DOM traversal function in the crawler to gain fine-grained control over text structure (injecting `\n\n` vs `\n`).
-    -   *Failure*: This approach destroyed the "visual layout" logic that `innerText` provides natively (e.g., handling table columns, flexbox layouts, and visibility). It resulted in flattened text that confused the LLM, leading to hallucinations where unrelated data points (like separate statistical diagrams) were merged into a single thought.
-    -   *Conclusion*: Browser-native `innerText` is superior for preserving semantic proximity in complex web layouts. Rebuilding layout-aware extraction from scratch is error-prone and leads to hallucinations.
+**Side finding, unrelated to this change:** while isolating a flaky-looking test failure, discovered that `rag-chat.spec.ts`'s *original* test ("should provide an answer based on the ingested content and cite the source", covering the Steve Jobs fixture) now fails 100% of the time (5/5 runs observed), answering "I don't know" instead of citing the ingested content. Confirmed via `git stash` isolation that this fails identically against the pre-Step-2a code — not caused by this work. Logged as a new Known Issue in `progress.md`; not yet root-caused.
 
-- **Header Marker Injection (`# `)**:
-    -   *Attempt*: We tried injecting `# ` markers into `h1`-`h4` elements before `innerText` extraction to force the splitter to respect header boundaries.
-    -   *Observation*: This change did not lead to a noticeable improvement in the quality of chatbot answers.
-    -   *Conclusion*: Since the added complexity of DOM manipulation didn't yield clear benefits in answer quality, we opted to revert to pure `innerText` extraction and focus on the customizable splitting logic.
+**Step 2b — Recency-aware LLM prompting, full revisit — do after Step 1 sub-tasks 3–5 (Smashing Magazine, CSS-Tricks, web.dev) are all ingested.**
+Confirm recency-aware prompting and citations still work correctly at full scale, across all four sources' citation formats and a larger, more diverse corpus.
 
-- **Splitter Overlap Behavior**:
-    -   *Observation*: `RecursiveCharacterTextSplitter` does not carry over overlap across "hard" separators (like `\n\n`) if the preceding block is a complete unit.
-    -   *Decision*: We accepted this behavior. Maintaining semantic purity at section boundaries (starting chunks with a clear `# Header`) is more important than forced overlap, which can lead to context bleeding.
+**Step 3 — Syntax highlighting** (independent UI change; no backend dependency)
+- Add a syntax highlighting library (e.g. `rehype-highlight` via `react-markdown`) for code blocks in AI responses
 
-## Post-Prototype Enhancements
-- **Re-ranking**: For larger datasets, implement a re-ranking step (fetch 50, re-rank top 10) using a specialized model.
-- **Automated Ingestion**: Set up a Vercel Cron Job to trigger the `/api/ingest` endpoint on a schedule.
-- **Crawler Robustness**:
-    - **`robots.txt` Compliance**: Add support for parsing and respecting `robots.txt` rules.
-    - **Rate Limiting**: Introduce a polite delay between requests.
-    - **Query Parameter Normalization**: Strip common tracking parameters from URLs.
-    - **Robust Content-Type Check**: Implement header-based filtering for dynamic URLs.
+**Step 4 — Vercel deployment verification** (final end-to-end production smoke test once all features are in place)
+
+## Recent Work (outside the crawler roadmap above)
+
+**Suggested-question cards on the welcome screen — done (2026-07-19)**: Added a set of clickable cards to the pre-first-message welcome screen, each showing a preset question; clicking one submits it as the user's message via the existing `handleSendMessage`/`useChat().sendMessage` path — the same call `ChatInput`'s submit handler already makes.
+
+Implementation: `src/data/suggestedQuestions.json` holds a bare array of question strings (one per ingested source — NNGroup, Smashing Magazine, CSS-Tricks, web.dev) that can be edited directly to change the questions or how many render; `src/components/SuggestedQuestionCard.tsx` renders a single card as a real `<button>` (keyboard-accessible for free, per the project's keyboard-accessibility rule in `CLAUDE.md`); `ChatInterface.tsx`'s welcome-screen branch imports the JSON and `.map()`s it directly to cards — no intermediate "SuggestedQuestions" wrapper component, since `ChatInterface` already hands `handleSendMessage` straight to `ChatInput` with no in-between component, and an extra layer here would only have passed the prop through without adding logic (flagged during planning, dropped from the design before implementation).
+
+Visual style: this is the app's first use of `shadow-*` utilities anywhere (an elevated hover-lift card — `shadow-md` → `hover:shadow-lg` plus `hover:-translate-y-0.5`), a deliberate, narrowly-scoped departure from the rest of the UI's flat, shadow-free background-contrast convention (see `systemPatterns.md`/`techContext.md` conventions elsewhere), chosen specifically for this new "clickable card" element type per explicit user preference.
+
+No new hide/loading logic was needed: `useChat`'s `sendMessage` synchronously appends the user message (already relied on by the assertion order in `tests/e2e/chat.spec.ts`), so `messages.length` flips to 1 the instant a card is clicked, which already unmounts the whole welcome screen — cards included — via the existing `messages.length === 0` ternary in `ChatInterface.tsx`.
+
+Verified via TDD: `tests/e2e/suggested-questions.spec.ts` (asserts one button per JSON entry is visible; asserts clicking one puts its exact text in the message list) was written and confirmed failing before any component code existed, then confirmed passing after implementation. Also manually verified in the browser.
+
+**NotebookLM-style numbered footnote citations — done (2026-07-20)**: Replaced the inline `[Title (YYYY-MM-DD)](URL)` citation links (introduced in Step 2a above) with NotebookLM-style numbered citations: a small in-text badge (e.g. `¹`) that links directly to the article in a new tab, plus a numbered "Sources" reference list at the end of the answer showing each cited article's title, date, and link. The same source cited twice in one answer gets the same badge number both times.
+
+Implementation: the LLM still writes standard GFM Markdown footnote syntax (`[^1]` inline, `[^1]: [Title (date)](URL)` at the end) — `remark-gfm@4.0.1` (already installed) parses this natively into structured nodes, so numbering/reuse/the reference list all come "for free" from the library, no new dependencies. `src/app/api/chat/route.ts`'s system prompt (superseding Step 2a's citation rules) now teaches this footnote syntax: number by URL (not by citation), reuse a URL's original number on repeat citations, marker immediately before the sentence's period, and — critical, see below — every `[^n]` marker must pair with exactly one `[^n]:` definition. `src/components/ChatMessage.tsx`'s `ReactMarkdown` `components` overrides correct the two ways `remark-gfm`'s default footnote rendering doesn't match the desired UX (neither is configurable via the library, so both are done post-parse): the in-text badge (`a[data-footnote-ref]`)'s `href` is rewritten from GFM's default in-page anchor to the article's real URL (looked up from the message's own `[^n]: [Title (date)](URL)` definitions via a small regex scan — see the code for the exact pattern), and the backlink arrow GFM adds to each reference-list entry (`a[data-footnote-backref]`) is suppressed (returns `null`) since one article can have multiple in-text badges, so a 1:1 backlink doesn't make sense. Also added `remarkRehypeOptions={{ clobberPrefix: `msg-${message.id}-` }}` so footnote DOM ids stay unique across multiple AI replies in one conversation (GFM's default ids are scoped only by number, which would otherwise collide across messages since the LLM restarts numbering at `[^1]` every stateless API call).
+
+**Non-obvious finding — the LLM occasionally drops the brackets around the in-text marker**: during verification, found the model sometimes writes a bare `48 pixels.^1` (caret + number, no `[` `]`, placed after the period) instead of `48 pixels[^1].` — this is NOT a rendering bug; `remark-gfm` correctly refuses to treat bracket-less text as a footnote, so it just shows as literal "^1" and the citation silently disappears (no badge, no reference-list entry). Reproduced directly against `/api/chat` (bypassing the browser) to confirm it's a prompt-compliance issue, not a parsing one — the model's footnote *definition* line was always correctly bracketed, only the *reference* marker was sometimes bare. Fix: added an explicit, dedicated prompt rule with a matching CORRECT/INCORRECT example pair targeting exactly this failure shape (`route.ts`, the "STRICTLY REQUIRED: [^n] is one single, atomic token" rule). This measurably improved reliability (0/1 correct in initial diagnosis → 5/6 correct in a follow-up batch, plus 3/3 clean runs of the dedicated citation e2e test below) but did not eliminate it entirely — one further isolated failure was observed during a full-suite run afterward. Treated as a known, non-blocking characteristic of this 20B open-source model, consistent with this project's existing tolerance for LLM instruction-following flakiness elsewhere (see Known Issues in `progress.md`) — not something a rendering-layer fix can address, since there's no way to recover a citation the model never actually wrote in parseable form.
+
+**Test restructuring, done same day**: the two pre-existing e2e tests in `tests/e2e/rag-chat.spec.ts` originally had citation-rendering assertions bolted directly onto them, which entangled citation-format correctness with two *unrelated* flakiness sources — the Steve Jobs fixture's pre-existing "I don't know" issue (see Known Issues in `progress.md`) and the recency test's own LLM-compliance risk. Split into three single-concern `describe` blocks: `"RAG Chat Integration"` and `"Recency-aware citation"` reverted to testing only their original content-correctness concern (no citation assertions), and a new `"Citation rendering"` block was added with its own short, single-fact fixture (proven reliable during this session's diagnosis) whose sole job is verifying the badge/reference-list/no-backref/no-dangling-marker rendering in isolation.
+
+Verified via: `tests/vitest/api-chat.spec.ts` (new assertions confirming the prompt teaches `[^n]` footnote syntax and stable per-URL numbering — TDD Red confirmed against the old inline-link prompt, then Green), the restructured `tests/e2e/rag-chat.spec.ts` (the new "Citation rendering" test passed 3/3 clean runs plus one isolated failure from the bracket-compliance issue above, out of 4 total observed runs this session), the full `npm run test:vitest` suite (50/50 passing) and full chromium `npm test` suite (32/34 passing — the 2 failures were the pre-existing Steve Jobs flakiness and one instance of the bracket-compliance issue above, both already known/expected, not regressions), and manual browser verification (badge click opens the article directly in a new tab, not a jump to the reference list; reference list shows no backlink arrows).

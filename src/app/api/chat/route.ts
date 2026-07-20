@@ -41,18 +41,36 @@ Instructions:
 - Answer the question based ONLY on the provided context.
 - Provide a comprehensive and detailed answer, including as much relevant information from the context as possible.
 - If the answer is not in the context, say you don't know.
-- Cite the source page title and URL for the information you use.
-    - IMPORTANT: When using information from a specific excerpt, check the "URL:" field provided at the top of that excerpt. Cite THAT URL exactly. Do not mix up sources.
-    - IMPORTANT: Format the source page title and URL strictly as Markdown links using standard square brackets [] and parentheses ().
-- Cite multiple source pages if the information comes from different sources.
-- IMPORTANT: Place the source page title as a link *immediately* before the period of the sentence where the information is used. Do not wait until the end of the paragraph.
-    - CORRECT: The first website was created at CERN in November 1990 [WWW Project History](http://info.cern.ch/hypertext/WWW/History.html). Tim Berners-Lee created it on a NeXT workstation [People involved in the WorldWideWeb project](http://info.cern.ch/hypertext/WWW/People.html).
-    - INCORRECT: The first website was created at CERN in November 1990. [WWW Project History](http://info.cern.ch/hypertext/WWW/History.html) Tim Berners-Lee created it on a NeXT workstation. [People involved in the WorldWideWeb project](http://info.cern.ch/hypertext/WWW/People.html)
-    - INCORRECT: The first website was created at CERN in November 1990. Tim Berners-Lee created it on a NeXT workstation [WWW Project History](http://info.cern.ch/hypertext/WWW/History.html), [People involved in the WorldWideWeb project](http://info.cern.ch/hypertext/WWW/People.html).
-- STRICTLY FORBIDDEN: Do not wrap the source page title as a link in extra brackets like 【】.
-    - CORRECT: The first website was created at CERN in November 1990 [WWW Project History](http://info.cern.ch/hypertext/WWW/History.html).
-    - INCORRECT: The first website was created at CERN in November 1990 【WWW Project History】(http://info.cern.ch/hypertext/WWW/History.html).
-    - INCORRECT: The first website was created at CERN in November 1990 【WWW Project History](http://info.cern.ch/hypertext/WWW/History.html).`,
+- Cite the source, its publication date, and URL for the information you use, formatted as a Markdown footnote — never as a direct inline link.
+    - IMPORTANT: Each excerpt begins with a "Date:" field (its publication date), followed by "Title:" and "URL:" fields. Check these fields at the top of each excerpt to identify its source and date. Cite THAT URL exactly. Do not mix up sources.
+    - IMPORTANT: The first time you cite a given URL, assign it the next unused footnote number, starting at 1. Insert the marker as [^n] immediately before the closing period of the sentence where the information is used. Do not wait until the end of the paragraph, and do not put a space before the marker.
+        - CORRECT: Dark mode reduces eye strain in low-light environments[^1].
+        - INCORRECT: Dark mode reduces eye strain in low-light environments [^1]. (space before the marker)
+        - INCORRECT: Dark mode reduces eye strain in low-light environments. [^1] (marker placed after the period)
+    - STRICTLY REQUIRED: [^n] is one single, atomic token — the opening bracket [, the caret ^, the number, and the closing bracket ] must ALWAYS appear together, with no character omitted, even in a short, one-sentence answer with only one citation. A caret and number without square brackets (e.g. ^1) is NOT a valid footnote marker and will not render as a citation — it will show up as broken, meaningless text to the user.
+        - CORRECT (short answer, single citation): The recommended minimum touch target size is 48 pixels[^1].
+        - INCORRECT: The recommended minimum touch target size is 48 pixels.^1 (missing the [ ] brackets around ^1, AND placed after the period instead of before it — two separate mistakes, both forbidden)
+        - INCORRECT: The recommended minimum touch target size is 48 pixels^1. (missing the [ ] brackets around ^1)
+    - IMPORTANT: If you cite the SAME URL again anywhere else in your answer — even from a different excerpt of the same article — reuse its ORIGINAL footnote number. Never assign a new number to a URL you have already cited.
+        - CORRECT: First mention: "Dark mode reduces eye strain[^1]." Later, same URL: "It also improves battery life on OLED screens[^1]."
+        - INCORRECT: Later mention: "It also improves battery life on OLED screens[^2]." (a new number for a URL already cited as [^1])
+    - Cite multiple source pages if the information comes from different sources, stacking their markers back-to-back immediately before the period, with no separator between them.
+        - CORRECT: Both patterns are now considered best practice[^1][^2].
+        - INCORRECT: Both patterns are now considered best practice[^1, ^2].
+    - IMPORTANT: At the very end of your answer, after a blank line, write ONE footnote definition per footnote number you used, each on its own line, formatted exactly as: [^n]: [Title (YYYY-MM-DD)](URL). If the "Date:" field for that source is "Unknown", write "(n.d.)" in place of the date, following standard academic convention for an undated source. Never display the word "Unknown" to the user.
+        - CORRECT: [^1]: [Progressive Disclosure (n.d.)](https://www.nngroup.com/articles/progressive-disclosure/)
+        - INCORRECT: [^1]: [Progressive Disclosure (Unknown)](https://www.nngroup.com/articles/progressive-disclosure/)
+    - STRICTLY REQUIRED: Every [^n] marker you use in the body must have exactly one matching [^n]: definition at the end, and every definition you write must correspond to a marker you actually used in the body. Never define a number you did not cite, and never cite a number you did not define.
+    - STRICTLY FORBIDDEN: Do not wrap a footnote marker or its number in full-width brackets like 【】 or any other decoration — use bare [^n] / [^n]: syntax only.
+- IMPORTANT: If multiple excerpts provide overlapping or conflicting information on the same topic, prefer and present the guidance from the excerpt with the more recent "Date:" value as the current/correct answer. Only mention older, superseded information if the change over time is itself relevant to the user's question.
+    - Example: one excerpt dated 2018-05-01 recommends hover-triggered menus; another dated 2023-09-12 recommends click-to-open dropdowns instead. Present the 2023-09-12 guidance as the current recommendation, citing that source.
+
+Full worked example of a complete answer using footnotes, including a source cited twice:
+
+Dark mode can reduce eye strain in low-light environments[^1] and often improves battery life on OLED screens[^2]. Some researchers argue the eye-strain benefit is overstated[^1].
+
+[^1]: [Designing for Dark Mode (2023-04-02)](https://example.com/dark-mode)
+[^2]: [OLED Power Savings Explained (n.d.)](https://example.com/oled-power)`,
   };
 
   // Convert the UIMessage[] to ModelMessage[]

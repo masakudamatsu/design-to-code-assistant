@@ -52,16 +52,20 @@ describe("AI Library", () => {
         {
           content: "This is the first document.",
           url: "https://example.com/page1",
+          publication_date: "2024-03-10",
         },
         {
           content: "This is the second document.",
           url: "https://example.com/page2",
+          publication_date: "2023-11-02",
         },
       ];
-      const expectedOutput = `This is the first document.
+      const expectedOutput = `Date: 2024-03-10
+This is the first document.
 
 ---
 
+Date: 2023-11-02
 This is the second document.`;
 
       // Mock InferenceClient to return a predictable embedding
@@ -92,6 +96,30 @@ This is the second document.`;
       });
 
       expect(context.trim()).toBe(expectedOutput.trim());
+    });
+
+    test("should render 'Date: Unknown' when publication_date is null", async () => {
+      const mockEmbedding = Array(1024).fill(0.15);
+      const mockRpcData = [
+        {
+          content: "Doc with no date.",
+          url: "https://example.com/page3",
+          publication_date: null,
+        },
+      ];
+
+      mockFeatureExtraction.mockResolvedValue(mockEmbedding);
+      vi.mocked(supabase.rpc).mockResolvedValue({
+        data: mockRpcData,
+        error: null,
+        status: 200,
+        statusText: "OK",
+        count: mockRpcData.length,
+      });
+
+      const context = await aiLib.getRelevantContext("Query with no date");
+
+      expect(context.trim()).toBe("Date: Unknown\nDoc with no date.");
     });
 
     test("should handle no documents found", async () => {

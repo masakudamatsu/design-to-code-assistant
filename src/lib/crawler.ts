@@ -1,4 +1,4 @@
-import { Browser } from "playwright-core";
+import { Browser, Page } from "playwright-core";
 
 export interface PageData {
   url: string;
@@ -6,6 +6,20 @@ export interface PageData {
   description: string;
   content: string | null;
   lastModified?: string;
+  publicationDate?: string;
+}
+
+// Either a plain prefix string (legacy behavior) or a predicate function,
+// for sites where a simple prefix can't distinguish articles from list pages.
+export type ArticleUrlMatcher = string | ((url: string) => boolean);
+
+export type PublicationDateExtractor = (
+  page: Page,
+) => Promise<string | undefined>;
+
+function matchesTarget(url: string, target?: ArticleUrlMatcher): boolean {
+  if (!target) return true;
+  return typeof target === "function" ? target(url) : url.startsWith(target);
 }
 
 // crawlPage now accepts an existing browser instance
@@ -14,7 +28,8 @@ export async function crawlPage(
   url: string,
   startOrigin?: string,
   visited?: Set<string>,
-  targetSubdirectory?: string,
+  targetSubdirectory?: ArticleUrlMatcher,
+  extractPublicationDate?: PublicationDateExtractor,
 ): Promise<PageData | null> {
   if (!url) {
     return null;
@@ -54,7 +69,7 @@ export async function crawlPage(
     const lastModified = response.headers()["last-modified"]; // to check whether to crawl again
 
     // Skip scraping if the final URL is outside the target subdirectory
-    if (targetSubdirectory && !finalUrl.startsWith(targetSubdirectory)) {
+    if (!matchesTarget(finalUrl, targetSubdirectory)) {
       console.log(`Content scraping skipped (outside subdirectory)`);
       const title = await page.title();
       return {
@@ -89,7 +104,19 @@ export async function crawlPage(
       { finalUrl, lastModified },
     );
 
-    return data;
+    let publicationDate: string | undefined;
+    if (extractPublicationDate) {
+      try {
+        publicationDate = await extractPublicationDate(page);
+      } catch (error) {
+        console.warn(
+          `Failed to extract publication date for ${finalUrl}:`,
+          error,
+        );
+      }
+    }
+
+    return { ...data, publicationDate };
   } catch (error) {
     console.error(`Failed to crawl ${url}:`, error);
     return null;
@@ -197,13 +224,21 @@ async function getBrowser(): Promise<Browser> {
   }
 }
 
+export interface CrawlSiteOptions {
+  extractPublicationDate?: PublicationDateExtractor;
+  // Filters which discovered links get enqueued at all (distinct from
+  // targetSubdirectory, which only gates content-scraping eligibility).
+  linkScope?: ArticleUrlMatcher;
+}
+
 // crawlWebsite now manages the browser lifecycle
 export async function crawlWebsite(
   startUrl: string,
   limit: number = 1000,
   onPageCrawled?: (page: PageData) => Promise<void>,
-  targetSubdirectory?: string,
+  targetSubdirectory?: ArticleUrlMatcher,
   removeQueryParams: boolean = false,
+  siteOptions?: CrawlSiteOptions,
 ): Promise<Set<string>> {
   const browser = await getBrowser();
   const startOrigin = new URL(startUrl).origin;
@@ -234,6 +269,7 @@ export async function crawlWebsite(
         startOrigin,
         visited,
         targetSubdirectory,
+        siteOptions?.extractPublicationDate,
       );
       if (pageData) {
         crawledCount++;
@@ -250,11 +286,16 @@ export async function crawlWebsite(
           pageData.url,
           removeQueryParams,
         );
-        // 4. Add new, unvisited links to the queue
+        // 4. Add new, unvisited, in-scope links to the queue
         for (const link of links) {
-          if (!visited.has(link)) {
-            queue.add(link);
+          if (visited.has(link)) continue;
+          if (
+            siteOptions?.linkScope &&
+            !matchesTarget(link, siteOptions.linkScope)
+          ) {
+            continue;
           }
+          queue.add(link);
         }
       }
       console.log(
